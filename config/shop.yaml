@@ -1,0 +1,33 @@
+shop_id: mock-shop-001
+shop_name: 山间小铺（演示店）
+
+# 售后规则默认值：电商通用口径，全部可在运维侧调整
+return_policy:
+  no_reason_days: 7          # 7 天无理由，起算点=签收时间
+  quality_issue_days: 15     # 质量问题可延长至 15 天
+  virtual_refundable: false  # 虚拟商品不支持无理由退货
+  require_shipped_return: true # 已发货/已签收必须走退货退款，不能仅退款
+
+refund:
+  max_auto_amount: 500       # 单笔超过 500 元必须转人工，不做自动试算兜底
+  allow_partial: true
+  freight_refundable: false  # 非质量问题不退运费
+
+coupon:
+  max_single_amount: 20      # 单次补发上限
+  max_times_30d: 2           # 30 天内最多补发 2 次
+  max_total_amount_30d: 40
+
+address:
+  allow_update_before_status: 已发货   # 已发货之后不允许改址
+
+handoff:
+  triggers:
+    - 投诉
+    - 赔付
+    - 律师
+    - 工商
+    - 12315
+    - 差评
+  queue: 售后二线
+  sla_minutes: 30

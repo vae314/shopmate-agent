@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ShopMate · 售后智能客服</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1b1f24; --muted:#6b7280; --line:#e5e7eb; --brand:#1f6feb;
+          --ok:#157f3d; --warn:#b45309; --bad:#b42318; --mono:ui-monospace,Menlo,Consolas,monospace; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.65 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  header{background:var(--panel);border-bottom:1px solid var(--line);padding:13px 22px;display:flex;gap:14px;align-items:center}
+  header h1{font-size:16px;margin:0;font-weight:600}
+  header .meta{font:12px var(--mono);color:var(--muted)}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px;display:grid;grid-template-columns:1fr 340px;gap:18px}
+  @media (max-width:960px){.wrap{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .card h2{font-size:12px;margin:0 0 10px;color:var(--muted);letter-spacing:.5px;text-transform:uppercase}
+  #chat{height:56vh;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-right:4px}
+  .msg{max-width:82%;padding:9px 12px;border-radius:10px;white-space:pre-wrap;word-break:break-word}
+  .msg.user{align-self:flex-end;background:#e8f0fe;border:1px solid #d2e3fc}
+  .msg.bot{align-self:flex-start;background:#fbfcfd;border:1px solid var(--line)}
+  .msg .who{font-size:11px;color:var(--muted);margin-bottom:4px}
+  .row{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+  input[type=text]{flex:1;min-width:180px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:inherit}
+  input[type=text]:focus{outline:none;border-color:var(--brand)}
+  button{font:inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer}
+  button.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}
+  button.warn{color:var(--warn);border-color:#f3d9b7;background:#fffaf0}
+  .chip{font-size:12px;padding:4px 9px;border:1px solid var(--line);border-radius:999px;background:#fbfcfd;cursor:pointer;color:#374151}
+  .chip:hover{border-color:var(--brand);color:var(--brand)}
+  .badge{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-right:4px}
+  .badge.ok{color:var(--ok);border-color:#b7e0c4;background:#f0fbf4}
+  .badge.warn{color:var(--warn);border-color:#f3d9b7;background:#fffaf0}
+  .badge.bad{color:var(--bad);border-color:#f3c2bd;background:#fef4f3}
+  .kv{font-size:12.5px;color:#374151;margin:2px 0}
+  .kv b{font-weight:600}
+  .tool{font:11.5px var(--mono);color:#374151;padding:4px 0;border-bottom:1px dashed var(--line)}
+  .tool span.ok{color:var(--ok)} .tool span.bad{color:var(--bad)}
+  ul.plain{margin:4px 0 0;padding-left:17px;font-size:12px;color:#374151}
+  .hint{font-size:12px;color:var(--muted);margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>ShopMate · 售后智能客服</h1>
+  <span class="meta" id="env">加载中…</span>
+</header>
+
+<div class="wrap">
+  <div class="card">
+    <h2>会话</h2>
+    <div id="chat"></div>
+    <div class="row" id="quick"></div>
+    <div class="row">
+      <input type="text" id="input" placeholder="例如：订单 202401011234560003 到哪了" />
+      <button class="primary" id="send">发送</button>
+    </div>
+    <div class="hint">退款、改址、补券、建退货单都会先出确认卡片，确认后才执行。</div>
+  </div>
+
+  <div>
+    <div class="card">
+      <h2>会话状态</h2>
+      <div class="kv">session <b id="sid">-</b></div>
+      <div class="kv">user <b id="uid">u1</b></div>
+      <div class="kv">intent <b id="intent">-</b></div>
+      <div class="kv">status <b id="status">-</b></div>
+      <div class="kv">goal_met <b id="goal">-</b></div>
+      <div class="kv">budget <b id="budget">-</b></div>
+      <div id="pendingBox"></div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>工具调用</h2>
+      <div id="tools" class="hint">—</div>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>引用</h2>
+      <ul class="plain" id="cites"><li>—</li></ul>
+    </div>
+    <div class="card" style="margin-top:14px">
+      <h2>门店政策</h2>
+      <ul class="plain" id="policy"><li>—</li></ul>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const state = { session: "demo_" + Math.random().toString(36).slice(2, 8), user: "u1", trace: "" };
+
+const PRESETS = [
+  "订单 202401011234560003 的快递到哪了",
+  "订单 202401011234560005 能退吗，尺码不合适",
+  "订单 202401011234560010 我要退款",
+  "订单 202401011234560001 我要退款",
+  "订单 202401011234560004 物流太慢了，补偿我一下",
+  "我要投诉，你们发错货了"
+];
+
+function bubble(role, text) {
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  div.innerHTML = `<div class="who">${role === "user" ? "买家" : "客服"}</div>${esc(text)}`;
+  $("#chat").appendChild(div);
+  $("#chat").scrollTop = $("#chat").scrollHeight;
+  return div;
+}
+
+function renderPending(list) {
+  const box = $("#pendingBox");
+  if (!list || !list.length) { box.innerHTML = ""; return; }
+  box.innerHTML = list.map(p => `
+    <div style="margin-top:10px;padding:9px;border:1px solid #f3d9b7;background:#fffaf0;border-radius:8px">
+      <div style="font-size:12px;color:#b45309">待确认 · ${esc(p.tool)}</div>
+      <div style="font-size:12.5px;margin:5px 0">${esc(p.preview)}</div>
+      <button class="primary" data-act="${esc(p.action_id)}" data-d="approve">确认执行</button>
+      <button data-act="${esc(p.action_id)}" data-d="reject">取消</button>
+    </div>`).join("");
+  box.querySelectorAll("button").forEach(b => {
+    b.onclick = () => confirmAction(b.dataset.act, b.dataset.d);
+  });
+}
+
+async function confirmAction(actionId, decision) {
+  const body = {session_id: state.session, user_id: state.user, decision, action_id: actionId};
+  const res = await fetch("/confirm", {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  bubble("bot", data.reply || "(无回复)");
+  renderState(data);
+}
+
+function renderState(r) {
+  if (!r) return;
+  state.trace = r.trace_id || state.trace;
+  $("#sid").textContent = r.session_id || state.session;
+  $("#uid").textContent = r.user_id || state.user;
+  $("#intent").textContent = r.intent || "-";
+  $("#status").textContent = r.status || "-";
+  $("#goal").textContent = r.goal_met ? "是" : "否";
+  const b = r.budget || {};
+  $("#budget").textContent = `本轮 ${b.steps || 0}/${b.max_steps || "-"} 步 · ${b.tool_calls || 0}/${b.max_tool_calls || "-"} 次工具`;
+  renderPending(r.pending_actions);
+
+  const cites = $("#cites");
+  cites.innerHTML = (r.citations && r.citations.length)
+    ? r.citations.map(c => `<li>${esc(c)}</li>`).join("")
+    : "<li>—</li>";
+
+  if (r.trace_id) loadTools(r.trace_id);
+}
+
+async function loadTools(traceId) {
+  try {
+    const rep = await fetch(`/traces/${traceId}/replay`).then(x => x.json());
+    const box = $("#tools");
+    if (!rep.tool_calls || !rep.tool_calls.length) { box.innerHTML = '<div class="hint">本轮未调用工具</div>'; return; }
+    box.innerHTML = rep.tool_calls.map(t =>
+      `<div class="tool"><span class="${t.ok ? "ok" : "bad"}">${t.ok ? "✓" : "✗"}</span> ${esc(t.tool)} · ${t.latency_ms}ms${t.error ? " · " + esc(String(t.error).slice(0, 40)) : ""}</div>`
+    ).join("");
+  } catch (e) {}
+}
+
+async function send(text) {
+  if (!text.trim()) return;
+  bubble("user", text);
+  $("#input").value = "";
+  const res = await fetch("/chat", {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({session_id: state.session, user_id: state.user, message: text})
+  });
+  const data = await res.json();
+  bubble("bot", data.reply || data.detail || "(无回复)");
+  renderState(data);
+}
+
+async function boot() {
+  $("#quick").innerHTML = PRESETS.map(p => `<span class="chip">${esc(p)}</span>`).join("");
+  document.querySelectorAll("#quick .chip").forEach((el, i) => {
+    el.onclick = () => send(PRESETS[i]);
+  });
+  try {
+    const h = await fetch("/healthz").then(x => x.json());
+    $("#env").textContent = `${h.backend} · ${h.llm_enabled ? "LLM 已接" : "规则模式"} · HITL ${h.hitl_enabled ? "开" : "关"} · ${h.tools.length} 个工具`;
+    $("#policy").innerHTML = [
+      `无理由退货 ${h.policy.no_reason_days} 天`,
+      `自动退款上限 ¥${h.policy.max_auto_amount}`,
+      `单次补券上限 ¥${h.policy.coupon_max_single} / 30 天 ${h.policy.coupon_max_times_30d} 次`,
+      `投诉/赔付关键词直接转人工（${(h.policy.handoff_triggers || []).join("、")}）`
+    ].map(x => `<li>${esc(x)}</li>`).join("");
+  } catch (e) { $("#env").textContent = "服务不可用"; }
+  bubble("bot", "你好，我是店铺售后助手。可以查订单、查物流、判断能不能退、试算退款、补发券、改地址。把 16-20 位订单号发我即可。");
+}
+
+$("#send").onclick = () => send($("#input").value);
+$("#input").addEventListener("keydown", e => { if (e.key === "Enter") send($("#input").value); });
+boot();
+</script>
+</body>
+</html>

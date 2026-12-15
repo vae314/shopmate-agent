@@ -1,0 +1,22 @@
+# ---- 密钥与本地配置（.env 里是真实 API key，绝不入库）----
+.env
+*.local
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# ---- 生成数据与产物（python -m mock.seed 可重建）----
+data/
+eval/last_report.json
+*.db
+*.sqlite
+
+# ---- 日志与系统文件 ----
+*.log
+.DS_Store
+Thumbs.db
